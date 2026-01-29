@@ -1,0 +1,1608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ProID - Student ID Card Generator</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        * { font-family: 'Inter', sans-serif; }
+
+        :root {
+            --neon-cyan: #00f2ff;
+            --neon-violet: #7000ff;
+            --glass-bg: rgba(255, 255, 255, 0.03);
+            --glass-border: rgba(255, 255, 255, 0.1);
+        }
+
+        .glass-panel {
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+        }
+
+        .neon-glow {
+            text-shadow: 0 0 10px rgba(0, 242, 255, 0.5), 0 0 20px rgba(0, 242, 255, 0.3);
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-5px); }
+        }
+
+        .animate-float { animation: float 4s ease-in-out infinite; }
+
+        @keyframes sweep {
+            0% { left: -100%; }
+            50% { left: 100%; }
+            100% { left: 100%; }
+        }
+
+        .light-sweep::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 50%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.05), transparent);
+            animation: sweep 6s infinite;
+        }
+
+        .card-container {
+            width: 400px;
+            height: 252px;
+            perspective: 1000px;
+        }
+        
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+        }
+        
+        .card-container:hover .card-inner,
+        .card-container.flipped .card-inner {
+            transform: rotateY(180deg);
+        }
+        
+        .card-front, .card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+        }
+        
+        .card-back {
+            transform: rotateY(180deg);
+        }
+        
+        .card-header {
+            height: 50px;
+            background: linear-gradient(135deg, #1e40af, #3b82f6);
+            display: flex;
+            align-items: center;
+            padding: 0 12px;
+            gap: 8px;
+        }
+        
+        .card-body {
+            padding: 8px 12px;
+            display: grid;
+            grid-template-columns: 75px 1fr;
+            gap: 10px;
+            height: 197px;
+            box-sizing: border-box;
+        }
+        
+        .photo-frame {
+            width: 75px;
+            height: 88px;
+            border: 2px solid #e5e7eb;
+            border-radius: 4px;
+            overflow: hidden;
+            background: #f3f4f6;
+        }
+        
+        .photo-frame img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        
+        .info-grid {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            height: 100%;
+        }
+        
+        .info-row label {
+            font-size: 7px;
+            font-weight: 700;
+            color: #6b7280;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            display: block;
+            line-height: 1.4;
+            margin-bottom: 1px;
+            padding-bottom: 1px;
+        }
+        
+        .info-row p {
+            font-size: 9px;
+            font-weight: 600;
+            color: #1f2937;
+            margin: 0;
+            line-height: 1.4;
+            padding-bottom: 2px;
+        }
+        
+        .logo-img {
+            width: 32px;
+            height: 32px;
+            background: white;
+            border-radius: 50%;
+            padding: 2px;
+            object-fit: contain;
+        }
+
+        .holographic {
+            background: linear-gradient(135deg, 
+                rgba(255,0,0,0.1) 0%, 
+                rgba(255,127,0,0.1) 14%, 
+                rgba(255,255,0,0.1) 28%, 
+                rgba(0,255,0,0.1) 42%, 
+                rgba(0,0,255,0.1) 57%, 
+                rgba(75,0,130,0.1) 71%, 
+                rgba(148,0,211,0.1) 85%,
+                rgba(255,0,0,0.1) 100%);
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 5px;
+        }
+
+        .bg-option {
+            width: 40px;
+            height: 26px;
+            border-radius: 4px;
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: all 0.2s;
+            flex-shrink: 0;
+        }
+        .bg-option:hover { transform: scale(1.1); }
+        .bg-option.selected {
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.3);
+        }
+
+        @media (max-width: 768px) {
+            .card-container { width: 340px; height: 214px; transform: scale(0.95); }
+            .card-header { height: 45px; padding: 0 10px; gap: 8px; }
+            .logo-img { width: 26px; height: 26px; }
+            .card-body { padding: 8px 10px; grid-template-columns: 65px 1fr; gap: 8px; }
+            .photo-frame { width: 65px; height: 80px; }
+        }
+
+        @media (max-width: 400px) {
+            .card-container { width: 300px; height: 189px; transform: scale(0.9); }
+        }
+
+        .flip-btn { display: none; }
+        
+        @media (hover: none) and (pointer: coarse) {
+            .card-container:hover .card-inner { transform: none; }
+            .card-container.flipped .card-inner { transform: rotateY(180deg); }
+            .flip-btn { display: flex; }
+        }
+
+        .qr-code-container {
+            width: 34px;
+            height: 34px;
+            background: white;
+            border-radius: 3px;
+            padding: 2px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+        
+        .qr-code-container img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .tab-btn { transition: all 0.3s ease; }
+        .tab-btn.active {
+            background: linear-gradient(135deg, #3b82f6, #1e40af);
+            color: white;
+            box-shadow: 0 4px 15px rgba(59, 130, 246, 0.4);
+        }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        .progress-bar { height: 8px; background: #e5e7eb; border-radius: 4px; overflow: hidden; }
+        .progress-fill { height: 100%; background: linear-gradient(90deg, #3b82f6, #1e40af); transition: width 0.3s ease; }
+
+        .drop-zone { border: 2px dashed #d1d5db; transition: all 0.3s ease; }
+        .drop-zone:hover, .drop-zone.dragover { border-color: #3b82f6; background: #eff6ff; }
+
+        .file-item { animation: fadeIn 0.3s ease; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="bg-[#020617] bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-slate-950 to-black min-h-screen font-sans selection:bg-cyan-500/30">
+
+    <!-- FUTURISTIC HEADER -->
+    <header class="sticky top-6 z-50 max-w-6xl mx-auto px-4 mb-10">
+        <nav class="glass-panel rounded-2xl p-4 flex flex-col md:flex-row items-center justify-between gap-4 border border-white/10 shadow-2xl relative overflow-hidden light-sweep">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-gradient-to-br from-cyan-400 to-blue-600 rounded-xl flex items-center justify-center shadow-[0_0_20px_rgba(34,211,238,0.4)] animate-float">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2"></path></svg>
+                </div>
+                <div>
+                    <h1 class="text-xl md:text-2xl font-black tracking-tighter text-white neon-glow">WA ID Generator<span class="text-cyan-400">™</span></h1>
+                    <p class="text-[10px] uppercase tracking-[0.2em] font-bold text-slate-400">Next-Gen Smart ID Creation</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-6">
+                <div class="hidden md:flex flex-col items-end">
+                    <span class="text-[10px] font-bold text-cyan-400/80 uppercase tracking-widest flex items-center gap-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
+                        System Online
+                    </span>
+                    <span class="text-[10px] text-slate-500 font-medium">v4.2.0 stable</span>
+                </div>
+                <div class="h-8 w-px bg-white/10 hidden md:block"></div>
+                <div class="flex gap-3">
+                    <a href="#tab-single" class="text-xs font-bold text-slate-300 hover:text-white transition-colors">Generator</a>
+                    <a href="#bulk-info" class="text-xs font-bold text-slate-300 hover:text-white transition-colors">Documentation</a>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <div class="max-w-6xl mx-auto px-4">
+        <div class="flex justify-center mb-8">
+            <div class="bg-white rounded-xl p-1.5 shadow-lg inline-flex gap-2">
+                <button onclick="switchTab('single')" id="tab-single" class="tab-btn active px-4 sm:px-6 py-2.5 rounded-lg font-semibold text-sm sm:text-base flex items-center gap-2">
+                    <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c1.306 0 2.417.835 2.83 2M9 14a3.001 3.001 0 00-2.83 2M15 11h3m-3 4h2"></path></svg>
+                    Single ID
+                </button>
+                <button onclick="switchTab('bulk')" id="tab-bulk" class="tab-btn px-4 sm:px-6 py-2.5 rounded-lg font-semibold text-sm sm:text-base text-gray-600 flex items-center gap-2">
+                    <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+                    Bulk Generator
+                </button>
+            </div>
+        </div>
+
+        <!-- SINGLE ID TAB -->
+        <div id="content-single" class="tab-content active">
+            <div class="grid lg:grid-cols-2 gap-6 lg:gap-8">
+                <!-- Form Section -->
+                <div class="bg-white rounded-2xl shadow-xl p-4 sm:p-6 space-y-4 sm:space-y-5 order-2 lg:order-1">
+                    <h2 class="text-lg sm:text-xl font-bold text-gray-700 border-b pb-3">📝 Enter Details</h2>
+                    
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-600 mb-2">Institution Type</label>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button onclick="setType('school')" id="btn-school" class="py-2 px-2 sm:px-4 rounded-lg text-xs sm:text-sm font-bold border-2 border-yellow-500 bg-yellow-50 text-yellow-700">🏫 School</button>
+                            <button onclick="setType('college')" id="btn-college" class="py-2 px-2 sm:px-4 rounded-lg text-xs sm:text-sm font-bold border-2 border-gray-200 text-gray-500">🎓 College</button>
+                            <button onclick="setType('university')" id="btn-university" class="py-2 px-2 sm:px-4 rounded-lg text-xs sm:text-sm font-bold border-2 border-gray-200 text-gray-500">🏛️ University</button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-600 mb-1">Institution Name *</label>
+                            <input type="text" id="inst-name" placeholder="ABC School" class="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm" oninput="updatePreview()">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-600 mb-1">Student Name *</label>
+                            <input type="text" id="student-name" placeholder="John Doe" class="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm" oninput="updatePreview()">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-600 mb-1">ID Number *</label>
+                            <input type="text" id="id-number" placeholder="2024-001" class="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm" oninput="updatePreview()">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-600 mb-1" id="label-field1">Class/Grade</label>
+                            <input type="text" id="field1" placeholder="10th Grade" class="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm" oninput="updatePreview()">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-600 mb-1" id="label-field2">Section</label>
+                            <input type="text" id="field2" placeholder="A" class="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm" oninput="updatePreview()">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-600 mb-1">Blood Group</label>
+                            <select id="blood-group" class="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm" onchange="updatePreview()">
+                                <option>A+</option><option>A-</option><option>B+</option><option>B-</option>
+                                <option>O+</option><option>O-</option><option>AB+</option><option>AB-</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-600 mb-1" id="label-field3">Academic Year</label>
+                            <input type="text" id="field3" placeholder="2024-2025" class="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm" oninput="updatePreview()">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-600 mb-1">Guardian Name</label>
+                            <input type="text" id="guardian" placeholder="Parent/Guardian Name" class="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm" oninput="updatePreview()">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-600 mb-1">Emergency Contact</label>
+                            <input type="text" id="emergency" placeholder="+1 234 567 890" class="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm" oninput="updatePreview()">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-600 mb-1">Institution Address</label>
+                            <input type="text" id="address" placeholder="123 Education Street, City" class="w-full px-3 sm:px-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm" oninput="updatePreview()">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-600 mb-1">Student Photo</label>
+                            <input type="file" id="photo-upload" accept="image/*" class="w-full text-xs sm:text-sm file:mr-2 sm:file:mr-4 file:py-2 file:px-3 sm:file:px-4 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700 file:font-semibold file:text-xs sm:file:text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-600 mb-1">Institution Logo</label>
+                            <input type="file" id="logo-upload" accept="image/*" class="w-full text-xs sm:text-sm file:mr-2 sm:file:mr-4 file:py-2 file:px-3 sm:file:px-4 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700 file:font-semibold file:text-xs sm:file:text-sm">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-600 mb-2">Card Background</label>
+                        <div class="flex gap-2 sm:gap-3 flex-wrap">
+                            <div class="bg-option selected" style="background: white;" onclick="setBackground('solid', '#ffffff')" title="White"></div>
+                            <div class="bg-option" style="background: linear-gradient(135deg, #f8fafc, #e2e8f0);" onclick="setBackground('gradient', 'linear-gradient(135deg, #f8fafc, #e2e8f0)')" title="Light Gray"></div>
+                            <div class="bg-option" style="background: linear-gradient(135deg, #fef3c7, #fde68a);" onclick="setBackground('gradient', 'linear-gradient(135deg, #fef3c7, #fde68a)')" title="Warm Yellow"></div>
+                            <div class="bg-option" style="background: linear-gradient(135deg, #dbeafe, #bfdbfe);" onclick="setBackground('gradient', 'linear-gradient(135deg, #dbeafe, #bfdbfe)')" title="Sky Blue"></div>
+                            <div class="bg-option" style="background: linear-gradient(135deg, #dcfce7, #bbf7d0);" onclick="setBackground('gradient', 'linear-gradient(135deg, #dcfce7, #bbf7d0)')" title="Mint Green"></div>
+                            <div class="bg-option" style="background: linear-gradient(135deg, #fce7f3, #fbcfe8);" onclick="setBackground('gradient', 'linear-gradient(135deg, #fce7f3, #fbcfe8)')" title="Pink"></div>
+                            <div class="bg-option" style="background: linear-gradient(135deg, #f3e8ff, #e9d5ff);" onclick="setBackground('gradient', 'linear-gradient(135deg, #f3e8ff, #e9d5ff)')" title="Lavender"></div>
+                            <div class="bg-option" style="background: repeating-linear-gradient(45deg, #f9fafb, #f9fafb 10px, #f3f4f6 10px, #f3f4f6 20px);" onclick="setBackground('pattern', 'repeating-linear-gradient(45deg, #f9fafb, #f9fafb 10px, #f3f4f6 10px, #f3f4f6 20px)')" title="Stripes"></div>
+                            <div class="bg-option" style="background: radial-gradient(circle at 25% 25%, #f0f9ff 2px, transparent 2px), radial-gradient(circle at 75% 75%, #f0f9ff 2px, transparent 2px), #ffffff; background-size: 20px 20px;" onclick="setBackground('pattern', 'radial-gradient(circle at 25% 25%, #e0f2fe 2px, transparent 2px), radial-gradient(circle at 75% 75%, #e0f2fe 2px, transparent 2px), #ffffff')" title="Dots"></div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-semibold text-gray-600 mb-2">Header Theme</label>
+                        <div class="flex gap-2 sm:gap-3 flex-wrap">
+                            <button onclick="setTheme('#1e40af','#3b82f6')" class="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-blue-600 border-4 border-white shadow-md ring-2 ring-blue-600 hover:scale-110 transition"></button>
+                            <button onclick="setTheme('#dc2626','#f87171')" class="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-red-600 border-4 border-white shadow-md ring-2 ring-transparent hover:ring-red-600 hover:scale-110 transition"></button>
+                            <button onclick="setTheme('#16a34a','#4ade80')" class="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-green-600 border-4 border-white shadow-md ring-2 ring-transparent hover:ring-green-600 hover:scale-110 transition"></button>
+                            <button onclick="setTheme('#7c3aed','#a78bfa')" class="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-purple-600 border-4 border-white shadow-md ring-2 ring-transparent hover:ring-purple-600 hover:scale-110 transition"></button>
+                            <button onclick="setTheme('#ea580c','#fb923c')" class="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-orange-600 border-4 border-white shadow-md ring-2 ring-transparent hover:ring-orange-600 hover:scale-110 transition"></button>
+                            <button onclick="setTheme('#0891b2','#22d3ee')" class="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-cyan-600 border-4 border-white shadow-md ring-2 ring-transparent hover:ring-cyan-600 hover:scale-110 transition"></button>
+                            <button onclick="setTheme('#881337','#be185d')" class="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-rose-800 border-4 border-white shadow-md ring-2 ring-transparent hover:ring-rose-800 hover:scale-110 transition"></button>
+                            <button onclick="setTheme('#1f2937','#4b5563')" class="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-gray-800 border-4 border-white shadow-md ring-2 ring-transparent hover:ring-gray-800 hover:scale-110 transition"></button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3 sm:gap-4 pt-4">
+                        <button onclick="downloadFrontPNG()" id="btn-front-png" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 sm:py-3 px-3 sm:px-4 rounded-xl shadow-lg transition-all flex items-center justify-center gap-1 sm:gap-2 text-sm">
+                            <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                            Front PNG
+                        </button>
+                        <button onclick="downloadBackPNG()" id="btn-back-png" class="bg-green-600 hover:bg-green-700 text-white font-bold py-2.5 sm:py-3 px-3 sm:px-4 rounded-xl shadow-lg transition-all flex items-center justify-center gap-1 sm:gap-2 text-sm">
+                            <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                            Back PNG
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3 sm:gap-4">
+                        <button onclick="downloadBothPNG()" id="btn-both" class="bg-purple-600 hover:bg-purple-700 text-white font-bold py-2.5 sm:py-3 px-3 sm:px-4 rounded-xl shadow-lg transition-all flex items-center justify-center gap-1 sm:gap-2 text-sm">
+                            <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                            Both Sides
+                        </button>
+                        <button onclick="downloadPDF()" id="btn-pdf" class="bg-gray-800 hover:bg-gray-900 text-white font-bold py-2.5 sm:py-3 px-3 sm:px-4 rounded-xl shadow-lg transition-all flex items-center justify-center gap-1 sm:gap-2 text-sm">
+                            <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                            PDF
+                        </button>
+                    </div>
+
+                    <div id="status" class="text-center text-sm font-medium hidden py-2 rounded-lg"></div>
+                    
+                    <div class="text-center pt-2">
+                        <button onclick="fillSampleData()" class="text-blue-600 hover:text-blue-800 text-sm font-semibold underline">
+                            📋 Fill Sample Data
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Preview Section -->
+                <div class="flex flex-col items-center order-1 lg:order-2">
+                    <h2 class="text-base sm:text-lg font-bold text-gray-600 mb-2 sm:mb-4">📋 Live Preview</h2>
+                    <p class="text-xs text-gray-400 mb-3 text-center hidden sm:block">Hover to flip (Desktop) | Tap button to flip (Mobile)</p>
+                    
+                    <button onclick="toggleCardFlip()" class="flip-btn mb-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold py-2 px-4 rounded-lg items-center gap-2 text-sm">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                        Flip Card
+                    </button>
+                    
+                    <div class="card-container" id="card-preview-container">
+                        <div class="card-inner">
+                            <!-- FRONT SIDE -->
+                            <div class="card-front" id="preview-front" style="background: white;">
+                                <div class="holographic"></div>
+                                <div class="card-header" id="card-header">
+                                    <img id="preview-logo" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='45' fill='%23fff'/%3E%3Ctext x='50' y='60' text-anchor='middle' font-size='24' fill='%23999'%3E🎓%3C/text%3E%3C/svg%3E" class="logo-img">
+                                    <div class="flex-1 min-w-0">
+                                        <h3 id="preview-inst" class="text-white font-bold text-xs uppercase leading-tight truncate">Institution Name</h3>
+                                        <p class="text-blue-100 text-[9px]">Student Identity Card</p>
+                                    </div>
+                                    <div id="preview-qr" class="qr-code-container">
+                                        <span class="text-[8px] font-bold text-gray-400">QR</span>
+                                    </div>
+                                </div>
+                                <div class="card-body">
+                                    <div>
+                                        <div class="photo-frame">
+                                            <img id="preview-photo" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 120'%3E%3Crect width='100' height='120' fill='%23e5e7eb'/%3E%3Ccircle cx='50' cy='40' r='22' fill='%23d1d5db'/%3E%3Cellipse cx='50' cy='95' rx='30' ry='25' fill='%23d1d5db'/%3E%3C/svg%3E">
+                                        </div>
+                                        <div class="text-center mt-1">
+                                            <div class="text-[6px] text-gray-400 font-bold uppercase">Blood Group</div>
+                                            <div id="preview-blood" class="text-xs font-black text-red-600">O+</div>
+                                        </div>
+                                    </div>
+                                    <div class="info-grid">
+                                        <div class="info-row">
+                                            <label>Full Name</label>
+                                            <p id="preview-name" class="text-[10px] font-bold truncate">Student Name</p>
+                                        </div>
+                                        <div class="info-row">
+                                            <label>ID Number</label>
+                                            <p id="preview-id">2024-001</p>
+                                        </div>
+                                        <div class="grid grid-cols-2 gap-2">
+                                            <div class="info-row">
+                                                <label id="preview-label1">Class</label>
+                                                <p id="preview-field1" class="truncate">10th Grade</p>
+                                            </div>
+                                            <div class="info-row">
+                                                <label id="preview-label2">Section</label>
+                                                <p id="preview-field2">A</p>
+                                            </div>
+                                        </div>
+                                        <div class="info-row">
+                                            <label id="preview-label3">Academic Year</label>
+                                            <p id="preview-field3">2024-2025</p>
+                                        </div>
+                                        <div class="mt-1 pt-1 border-t border-dashed border-gray-200">
+                                            <canvas id="preview-barcode" style="width:100%;height:22px;"></canvas>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- BACK SIDE -->
+                            <div class="card-back" id="preview-back" style="background: linear-gradient(135deg, #f8fafc, #e2e8f0);">
+                                <div class="h-7" id="back-header" style="background: #1e40af;"></div>
+                                <div class="p-3 text-[7px] space-y-2">
+                                    <div>
+                                        <div class="font-bold text-gray-700 uppercase text-[8px] mb-1">Terms & Conditions</div>
+                                        <ol class="text-gray-600 space-y-0.5 list-decimal list-inside">
+                                            <li>This card is non-transferable</li>
+                                            <li>Report loss immediately to admin office</li>
+                                            <li>Card must be worn visibly on campus</li>
+                                            <li>Misuse will result in disciplinary action</li>
+                                        </ol>
+                                    </div>
+                                    <div class="bg-white rounded p-2 border">
+                                        <div class="font-bold text-gray-700 uppercase text-[8px] mb-1">Emergency Contact</div>
+                                        <div class="grid grid-cols-2 gap-2">
+                                            <div>
+                                                <span class="text-gray-500">Guardian:</span>
+                                                <span id="back-guardian" class="font-medium">Parent Name</span>
+                                            </div>
+                                            <div>
+                                                <span class="text-gray-500">Phone:</span>
+                                                <span id="back-phone" class="font-medium">+1 234 567 890</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="bg-red-50 rounded p-2 border border-red-100">
+                                        <div class="font-bold text-red-700 uppercase text-[8px] mb-1">If Found, Please Return To:</div>
+                                        <div id="back-inst" class="font-semibold text-gray-800">Institution Name</div>
+                                        <div id="back-address" class="text-gray-600">123 Education Street, City</div>
+                                    </div>
+                                    <div class="flex items-center justify-between">
+                                        <div class="text-gray-400 text-[6px]">
+                                            Valid for academic session only<br>
+                                            <span id="back-website">www.institution.edu</span>
+                                        </div>
+                                        <canvas id="back-barcode" style="height:25px;width:90px;"></canvas>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <p class="mt-4 sm:mt-6 text-xs sm:text-sm text-gray-400 text-center max-w-sm px-4">
+                        CR80 Standard (85.6mm × 54mm) • Print-Ready Quality
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- BULK GENERATOR TAB -->
+        <div id="content-bulk" class="tab-content">
+            <div class="grid lg:grid-cols-2 gap-6 lg:gap-8">
+                <div class="bg-white rounded-2xl shadow-xl p-4 sm:p-6 space-y-5">
+                    <div class="flex items-center justify-between border-b pb-3">
+                        <h2 class="text-lg sm:text-xl font-bold text-gray-700">📦 Bulk Generator</h2>
+                        <button onclick="downloadSampleCSV()" class="text-blue-600 hover:text-blue-800 text-xs sm:text-sm font-semibold flex items-center gap-1">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                            Sample CSV
+                        </button>
+                    </div>
+
+                    <div class="space-y-3">
+                        <div class="flex items-center gap-2">
+                            <span class="w-6 h-6 bg-blue-600 text-white rounded-full flex items-center justify-center text-xs font-bold">1</span>
+                            <h3 class="font-semibold text-gray-700">Upload CSV/Excel File</h3>
+                        </div>
+                        <div id="csv-drop-zone" class="drop-zone rounded-xl p-6 text-center cursor-pointer" onclick="document.getElementById('csv-upload').click()">
+                            <input type="file" id="csv-upload" accept=".csv,.xlsx,.xls" class="hidden">
+                            <svg class="w-10 h-10 mx-auto text-gray-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                            <p class="text-sm text-gray-500">Click or drag CSV/Excel file here</p>
+                            <p class="text-xs text-gray-400 mt-1">Required columns: name, roll, department, class</p>
+                        </div>
+                        <div id="csv-info" class="hidden bg-green-50 border border-green-200 rounded-lg p-3">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center gap-2">
+                                    <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                                    <span id="csv-filename" class="text-sm font-medium text-green-700"></span>
+                                </div>
+                                <span id="csv-count" class="text-xs bg-green-600 text-white px-2 py-1 rounded-full"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="space-y-3">
+                        <div class="flex items-center gap-2">
+                            <span class="w-6 h-6 bg-blue-600 text-white rounded-full flex items-center justify-center text-xs font-bold">2</span>
+                            <h3 class="font-semibold text-gray-700">Upload Student Photos</h3>
+                        </div>
+                        <div id="photos-drop-zone" class="drop-zone rounded-xl p-6 text-center cursor-pointer" onclick="document.getElementById('photos-upload').click()">
+                            <input type="file" id="photos-upload" accept="image/*" multiple class="hidden">
+                            <svg class="w-10 h-10 mx-auto text-gray-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                            <p class="text-sm text-gray-500">Click or drag multiple photos here</p>
+                            <p class="text-xs text-gray-400 mt-1">Filename must match roll number (e.g., CS-101.jpg)</p>
+                        </div>
+                        <div id="photos-info" class="hidden bg-blue-50 border border-blue-200 rounded-lg p-3">
+                            <div class="flex items-center justify-between mb-2">
+                                <div class="flex items-center gap-2">
+                                    <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                                    <span class="text-sm font-medium text-blue-700">Photos uploaded</span>
+                                </div>
+                                <span id="photos-count" class="text-xs bg-blue-600 text-white px-2 py-1 rounded-full"></span>
+                            </div>
+                            <div id="photos-list" class="max-h-32 overflow-y-auto text-xs text-gray-600 space-y-1"></div>
+                        </div>
+                    </div>
+
+                    <div class="space-y-3">
+                        <div class="flex items-center gap-2">
+                            <span class="w-6 h-6 bg-blue-600 text-white rounded-full flex items-center justify-center text-xs font-bold">3</span>
+                            <h3 class="font-semibold text-gray-700">Bulk Settings</h3>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-semibold text-gray-600 mb-1">Institution Name</label>
+                                <input type="text" id="bulk-inst-name" placeholder="ABC University" class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-gray-600 mb-1">Institution Type</label>
+                                <select id="bulk-inst-type" class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                                    <option value="school">🏫 School</option>
+                                    <option value="college">🎓 College</option>
+                                    <option value="university" selected>🏛️ University</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-semibold text-gray-600 mb-1">Academic Year/Batch</label>
+                                <input type="text" id="bulk-year" placeholder="2024-2028" class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-gray-600 mb-1">Institution Logo</label>
+                                <input type="file" id="bulk-logo-upload" accept="image/*" class="w-full text-xs file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700 file:font-semibold">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-600 mb-1">Institution Address</label>
+                            <input type="text" id="bulk-address" placeholder="123 Education Street, City" class="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4 pt-4">
+                        <button onclick="generateBulkZIP()" id="btn-bulk-zip" class="bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-bold py-3 px-4 rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 text-sm">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"></path></svg>
+                            Download ZIP
+                        </button>
+                        <button onclick="generateBulkPDF()" id="btn-bulk-pdf" class="bg-gradient-to-r from-purple-600 to-purple-700 hover:from-purple-700 hover:to-purple-800 text-white font-bold py-3 px-4 rounded-xl shadow-lg transition-all flex items-center justify-center gap-2 text-sm">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                            Download PDF
+                        </button>
+                    </div>
+
+                    <div id="bulk-progress" class="hidden space-y-3 bg-gray-50 rounded-xl p-4">
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm font-medium text-gray-700">Generating ID Cards...</span>
+                            <span id="progress-text" class="text-sm font-bold text-blue-600">0 / 0</span>
+                        </div>
+                        <div class="progress-bar">
+                            <div id="progress-fill" class="progress-fill" style="width: 0%"></div>
+                        </div>
+                        <div id="progress-status" class="text-xs text-gray-500"></div>
+                    </div>
+
+                    <div id="bulk-status" class="text-center text-sm font-medium hidden py-3 rounded-lg"></div>
+
+                    <div id="warnings-section" class="hidden">
+                        <div class="flex items-center gap-2 mb-2">
+                            <svg class="w-5 h-5 text-yellow-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                            <span class="text-sm font-semibold text-yellow-700">Warnings</span>
+                        </div>
+                        <div id="warnings-list" class="bg-yellow-50 border border-yellow-200 rounded-lg p-3 max-h-32 overflow-y-auto text-xs text-yellow-800 space-y-1"></div>
+                    </div>
+                </div>
+
+                <div class="space-y-6">
+                    <div class="bg-white rounded-2xl shadow-xl p-4 sm:p-6">
+                        <h3 class="text-lg font-bold text-gray-700 mb-4">📖 How to Use Bulk Generator</h3>
+                        <div class="space-y-4 text-sm">
+                            <div class="flex gap-3">
+                                <span class="w-8 h-8 bg-blue-100 text-blue-600 rounded-lg flex items-center justify-center font-bold flex-shrink-0">1</span>
+                                <div>
+                                    <p class="font-semibold text-gray-700">Prepare CSV File</p>
+                                    <p class="text-gray-500">Create a CSV with headers: <code class="bg-gray-100 px-1 rounded">name, roll, department, class</code></p>
+                                </div>
+                            </div>
+                            <div class="flex gap-3">
+                                <span class="w-8 h-8 bg-blue-100 text-blue-600 rounded-lg flex items-center justify-center font-bold flex-shrink-0">2</span>
+                                <div>
+                                    <p class="font-semibold text-gray-700">Name Photos Correctly</p>
+                                    <p class="text-gray-500">Photo filename must match roll number exactly (e.g., <code class="bg-gray-100 px-1 rounded">CS-101.jpg</code>)</p>
+                                </div>
+                            </div>
+                            <div class="flex gap-3">
+                                <span class="w-8 h-8 bg-blue-100 text-blue-600 rounded-lg flex items-center justify-center font-bold flex-shrink-0">3</span>
+                                <div>
+                                    <p class="font-semibold text-gray-700">Upload Both Files</p>
+                                    <p class="text-gray-500">Upload CSV first, then select all photo files at once</p>
+                                </div>
+                            </div>
+                            <div class="flex gap-3">
+                                <span class="w-8 h-8 bg-blue-100 text-blue-600 rounded-lg flex items-center justify-center font-bold flex-shrink-0">4</span>
+                                <div>
+                                    <p class="font-semibold text-gray-700">Generate & Download</p>
+                                    <p class="text-gray-500">Click ZIP for individual PNGs or PDF for all-in-one document</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl shadow-xl p-4 sm:p-6">
+                        <h3 class="text-lg font-bold text-gray-700 mb-4">📄 Sample CSV Format</h3>
+                        <div class="bg-gray-900 rounded-lg p-4 overflow-x-auto">
+                            <pre class="text-xs sm:text-sm text-green-400 font-mono">name,roll,department,class
+Ali Raza,CS-101,Computer Science,BSCS
+Ahmed Khan,CS-102,Computer Science,BSCS
+Sara Ahmed,EE-201,Electrical Eng,BSEE
+Fatima Ali,ME-301,Mechanical Eng,BSME</pre>
+                        </div>
+                        <div class="mt-4 flex flex-wrap gap-2">
+                            <span class="text-xs bg-green-100 text-green-700 px-2 py-1 rounded-full">✓ CS-101.jpg</span>
+                            <span class="text-xs bg-green-100 text-green-700 px-2 py-1 rounded-full">✓ CS-102.png</span>
+                            <span class="text-xs bg-green-100 text-green-700 px-2 py-1 rounded-full">✓ EE-201.jpg</span>
+                            <span class="text-xs bg-yellow-100 text-yellow-700 px-2 py-1 rounded-full">⚠ ME-301 (missing)</span>
+                        </div>
+                    </div>
+
+                    <div id="data-preview" class="bg-white rounded-2xl shadow-xl p-4 sm:p-6 hidden">
+                        <h3 class="text-lg font-bold text-gray-700 mb-4">👥 Uploaded Data Preview</h3>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm">
+                                <thead>
+                                    <tr class="bg-gray-100">
+                                        <th class="px-3 py-2 text-left font-semibold text-gray-600">#</th>
+                                        <th class="px-3 py-2 text-left font-semibold text-gray-600">Name</th>
+                                        <th class="px-3 py-2 text-left font-semibold text-gray-600">Roll</th>
+                                        <th class="px-3 py-2 text-left font-semibold text-gray-600">Department</th>
+                                        <th class="px-3 py-2 text-left font-semibold text-gray-600">Photo</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="data-preview-body"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- FUTURISTIC FOOTER -->
+        <footer class="mt-32 border-t border-white/5 bg-slate-950/40 backdrop-blur-3xl pt-16 pb-8 overflow-hidden relative">
+            <div class="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-3xl h-px bg-gradient-to-r from-transparent via-cyan-500/50 to-transparent"></div>
+            
+            <div class="max-w-6xl mx-auto px-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 mb-16">
+                    <div class="space-y-4">
+                        <div class="flex items-center gap-2">
+                            <div class="w-6 h-6 bg-cyan-500 rounded flex items-center justify-center">
+                                <span class="text-white text-[10px] font-black">WA</span>
+                            </div>
+                            <span class="font-bold text-white tracking-tight">WA ID Generator™</span>
+                        </div>
+                        <p class="text-sm text-slate-400 leading-relaxed">
+                            Engineered for high-volume academic environments. Combining precision rendering with decentralized privacy.
+                        </p>
+                    </div>
+
+                    <div class="space-y-4">
+                        <h4 class="text-xs uppercase tracking-[0.2em] font-black text-white/50">Core Features</h4>
+                        <ul class="space-y-2">
+                            <li class="flex items-center gap-2 text-sm text-slate-400">
+                                <svg class="w-4 h-4 text-cyan-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"></path></svg>
+                                Pixel-Perfect Exports
+                            </li>
+                            <li class="flex items-center gap-2 text-sm text-slate-400">
+                                <svg class="w-4 h-4 text-cyan-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"></path></svg>
+                                Secure Local Processing
+                            </li>
+                            <li class="flex items-center gap-2 text-sm text-slate-400">
+                                <svg class="w-4 h-4 text-cyan-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"></path></svg>
+                                No Watermarks
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="space-y-4" id="bulk-info">
+                        <h4 class="text-xs uppercase tracking-[0.2em] font-black text-white/50">Compatibility</h4>
+                        <ul class="space-y-2 text-sm text-slate-400">
+                            <li>Schools & Colleges</li>
+                            <li>Corporate ID Systems</li>
+                            <li>University Credentials</li>
+                        </ul>
+                    </div>
+
+                    <div class="space-y-4">
+                        <h4 class="text-xs uppercase tracking-[0.2em] font-black text-white/50">Security</h4>
+                        <div class="p-3 rounded-xl bg-slate-900/50 border border-white/5 flex items-center gap-3">
+                            <div class="w-8 h-8 rounded-lg bg-green-500/10 flex items-center justify-center">
+                                <svg class="w-4 h-4 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+                            </div>
+                            <span class="text-[10px] font-bold text-slate-300 leading-tight">Zero-Data Cloud Storage Policy</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-col md:flex-row items-center justify-between pt-8 border-t border-white/5 gap-4">
+                    <p class="text-xs font-medium text-slate-500">© 2026 WA ID Generator™. All Rights Reserved.</p>
+                    <div class="flex items-center gap-2 text-xs font-bold text-slate-300">
+                        Built by <span class="text-white px-2 py-1 bg-white/5 rounded border border-white/10">WA</span>
+                    </div>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        // ==========================================
+        // STATE
+        // ==========================================
+        let currentType = 'school';
+        let currentTheme = { c1: '#1e40af', c2: '#3b82f6' };
+        let currentBackground = 'white';
+        let photoDataUrl = null;
+        let logoDataUrl = null;
+        let bulkStudents = [];
+        let bulkPhotos = {};
+        let bulkLogoDataUrl = null;
+
+        const defaultPhoto = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 120'%3E%3Crect width='100' height='120' fill='%23e5e7eb'/%3E%3Ccircle cx='50' cy='40' r='22' fill='%23d1d5db'/%3E%3Cellipse cx='50' cy='95' rx='30' ry='25' fill='%23d1d5db'/%3E%3C/svg%3E";
+        const defaultLogo = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='45' fill='%23fff'/%3E%3Ctext x='50' y='60' text-anchor='middle' font-size='24' fill='%23999'%3E🎓%3C/text%3E%3C/svg%3E";
+
+        const configs = {
+            school: { field1: { label: 'Class/Grade', placeholder: '10th Grade' }, field2: { label: 'Section', placeholder: 'A' }, field3: { label: 'Academic Year', placeholder: '2024-2025' } },
+            college: { field1: { label: 'Course', placeholder: 'B.Sc. Computer Science' }, field2: { label: 'Year/Semester', placeholder: '2nd Year' }, field3: { label: 'Department', placeholder: 'Science' } },
+            university: { field1: { label: 'Program', placeholder: 'B.Tech CSE' }, field2: { label: 'Department', placeholder: 'Engineering' }, field3: { label: 'Batch', placeholder: '2024-2028' } }
+        };
+
+        // ==========================================
+        // UTILITIES
+        // ==========================================
+        function switchTab(tab) {
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+            document.getElementById('tab-' + tab).classList.add('active');
+            document.getElementById('content-' + tab).classList.add('active');
+        }
+
+        function generateQRCodeDataUrl(data) {
+            try {
+                const qr = qrcode(0, 'M');
+                qr.addData(data);
+                qr.make();
+                const size = 100;
+                const canvas = document.createElement('canvas');
+                canvas.width = size;
+                canvas.height = size;
+                const ctx = canvas.getContext('2d');
+                const moduleCount = qr.getModuleCount();
+                const cellSize = size / moduleCount;
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, size, size);
+                ctx.fillStyle = '#000000';
+                for (let row = 0; row < moduleCount; row++) {
+                    for (let col = 0; col < moduleCount; col++) {
+                        if (qr.isDark(row, col)) {
+                            ctx.fillRect(Math.floor(col * cellSize), Math.floor(row * cellSize), Math.ceil(cellSize), Math.ceil(cellSize));
+                        }
+                    }
+                }
+                return canvas.toDataURL('image/png');
+            } catch (e) {
+                console.error('QR generation error:', e);
+                return null;
+            }
+        }
+
+        function generateBarcodeDataUrl(text) {
+            try {
+                const canvas = document.createElement('canvas');
+                JsBarcode(canvas, text, { format: "CODE128", width: 2, height: 40, displayValue: false, margin: 2, background: "#ffffff" });
+                return canvas.toDataURL('image/png');
+            } catch(e) {
+                console.error('Barcode error:', e);
+                return null;
+            }
+        }
+
+        function toggleCardFlip() {
+            document.getElementById('card-preview-container').classList.toggle('flipped');
+        }
+
+        function setBackground(type, value) {
+            currentBackground = value;
+            document.getElementById('preview-front').style.background = value;
+            document.querySelectorAll('.bg-option').forEach(el => el.classList.remove('selected'));
+            event.target.classList.add('selected');
+        }
+
+        function setType(type) {
+            currentType = type;
+            const cfg = configs[type];
+            document.getElementById('label-field1').textContent = cfg.field1.label;
+            document.getElementById('label-field2').textContent = cfg.field2.label;
+            document.getElementById('label-field3').textContent = cfg.field3.label;
+            document.getElementById('field1').placeholder = cfg.field1.placeholder;
+            document.getElementById('field2').placeholder = cfg.field2.placeholder;
+            document.getElementById('field3').placeholder = cfg.field3.placeholder;
+            document.getElementById('preview-label1').textContent = cfg.field1.label;
+            document.getElementById('preview-label2').textContent = cfg.field2.label;
+            document.getElementById('preview-label3').textContent = cfg.field3.label;
+            ['school', 'college', 'university'].forEach(t => {
+                const btn = document.getElementById('btn-' + t);
+                btn.className = t === type ? 'py-2 px-2 sm:px-4 rounded-lg text-xs sm:text-sm font-bold border-2 border-blue-500 bg-blue-50 text-blue-700' : 'py-2 px-2 sm:px-4 rounded-lg text-xs sm:text-sm font-bold border-2 border-gray-200 text-gray-500 hover:border-gray-300';
+            });
+            updatePreview();
+        }
+
+        function setTheme(c1, c2) {
+            currentTheme = { c1, c2 };
+            document.getElementById('card-header').style.background = `linear-gradient(135deg, ${c1}, ${c2})`;
+            document.getElementById('back-header').style.background = c1;
+        }
+
+        function updatePreview() {
+            const cfg = configs[currentType];
+            document.getElementById('preview-inst').textContent = document.getElementById('inst-name').value || 'Institution Name';
+            document.getElementById('preview-name').textContent = document.getElementById('student-name').value || 'Student Name';
+            document.getElementById('preview-id').textContent = document.getElementById('id-number').value || '2024-001';
+            document.getElementById('preview-field1').textContent = document.getElementById('field1').value || cfg.field1.placeholder;
+            document.getElementById('preview-field2').textContent = document.getElementById('field2').value || cfg.field2.placeholder;
+            document.getElementById('preview-field3').textContent = document.getElementById('field3').value || cfg.field3.placeholder;
+            document.getElementById('preview-blood').textContent = document.getElementById('blood-group').value;
+            document.getElementById('back-guardian').textContent = document.getElementById('guardian').value || 'Parent Name';
+            document.getElementById('back-phone').textContent = document.getElementById('emergency').value || '+1 234 567 890';
+            document.getElementById('back-inst').textContent = document.getElementById('inst-name').value || 'Institution Name';
+            document.getElementById('back-address').textContent = document.getElementById('address').value || '123 Education Street, City';
+            generateBarcodePreview();
+            generateQRCodePreview();
+        }
+
+        function generateBarcodePreview() {
+            const idNum = document.getElementById('id-number').value || '2024001';
+            const cleanId = idNum.replace(/[^a-zA-Z0-9]/g, '').toUpperCase() || 'ID2024001';
+            try {
+                JsBarcode("#preview-barcode", cleanId, { format: "CODE128", width: 1.2, height: 20, displayValue: false, margin: 0, background: "transparent" });
+                JsBarcode("#back-barcode", cleanId, { format: "CODE128", width: 1, height: 22, displayValue: false, margin: 0, background: "transparent" });
+            } catch(e) {}
+        }
+
+        function generateQRCodePreview() {
+            const studentName = document.getElementById('student-name').value || 'Student Name';
+            const idNum = document.getElementById('id-number').value || '2024-001';
+            const instName = document.getElementById('inst-name').value || 'Institution';
+            const qrData = `Name: ${studentName}\nID: ${idNum}\nInstitution: ${instName}`;
+            const qrDataUrl = generateQRCodeDataUrl(qrData);
+            const qrContainer = document.getElementById('preview-qr');
+            if (qrDataUrl) {
+                qrContainer.innerHTML = `<img src="${qrDataUrl}" alt="QR Code" style="width:100%;height:100%;object-fit:contain;">`;
+            } else {
+                qrContainer.innerHTML = '<span class="text-[8px] font-bold text-gray-400">QR</span>';
+            }
+        }
+
+        function fillSampleData() {
+            document.getElementById('inst-name').value = 'Stanford University';
+            document.getElementById('student-name').value = 'Alexandra Johnson';
+            document.getElementById('id-number').value = 'STU2024042';
+            document.getElementById('field1').value = 'B.Tech Computer Science';
+            document.getElementById('field2').value = 'Engineering';
+            document.getElementById('field3').value = '2024-2028';
+            document.getElementById('guardian').value = 'Michael Johnson';
+            document.getElementById('emergency').value = '+1 555 123 4567';
+            document.getElementById('address').value = '450 Serra Mall, Stanford, CA 94305';
+            setType('university');
+            updatePreview();
+            showStatus('Sample data loaded!', false);
+        }
+
+        function showStatus(msg, isError = false) {
+            const status = document.getElementById('status');
+            status.textContent = msg;
+            status.className = `text-center text-sm font-medium py-2 rounded-lg ${isError ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`;
+            status.classList.remove('hidden');
+            setTimeout(() => status.classList.add('hidden'), 4000);
+        }
+
+        // ==========================================
+        // CARD HTML GENERATORS - FIXED TEXT RENDERING
+        // Added proper line-height and padding to prevent text clipping
+        // ==========================================
+        function createFrontCardHTML(data = null) {
+            const instName = data?.instName || document.getElementById('inst-name').value || 'Institution Name';
+            const studentName = data?.name || document.getElementById('student-name').value || 'Student Name';
+            const idNum = data?.roll || document.getElementById('id-number').value || '2024-001';
+            const f1 = data?.field1 || document.getElementById('field1').value || configs[currentType].field1.placeholder;
+            const f2 = data?.field2 || document.getElementById('field2').value || configs[currentType].field2.placeholder;
+            const f3 = data?.field3 || document.getElementById('field3').value || configs[currentType].field3.placeholder;
+            const blood = data?.blood || document.getElementById('blood-group').value;
+            const cfg = configs[data?.type || currentType];
+            const photo = data?.photo || photoDataUrl || defaultPhoto;
+            const logo = data?.logo || logoDataUrl || defaultLogo;
+            const cleanId = idNum.replace(/[^a-zA-Z0-9]/g, '').toUpperCase() || 'ID2024001';
+            const barcodeDataUrl = generateBarcodeDataUrl(cleanId);
+            const theme = data?.theme || currentTheme;
+            const bg = data?.background || currentBackground;
+            const qrData = `Name: ${studentName}\nID: ${idNum}\nInstitution: ${instName}`;
+            const qrCodeImg = generateQRCodeDataUrl(qrData);
+
+            return `<div style="width:400px;height:252px;background:${bg};font-family:Arial,sans-serif;border-radius:12px;overflow:hidden;box-sizing:border-box;position:relative;">
+                <div style="height:5px;background:linear-gradient(90deg,#ff000022,#ff7f0022,#ffff0022,#00ff0022,#0000ff22,#4b008222,#9400d322);"></div>
+                <div style="height:50px;background:linear-gradient(135deg,${theme.c1},${theme.c2});display:flex;align-items:center;padding:0 12px;">
+                    <img src="${logo}" style="width:32px;height:32px;background:#fff;border-radius:50%;padding:2px;object-fit:contain;">
+                    <div style="flex:1;margin-left:8px;overflow:hidden;">
+                        <div style="color:#fff;font-weight:bold;font-size:12px;line-height:1.4;padding:2px 0;text-transform:uppercase;white-space:nowrap;overflow:visible;">${instName}</div>
+                        <div style="color:rgba(255,255,255,0.85);font-size:9px;line-height:1.4;padding:2px 0 3px 0;overflow:visible;">Student Identity Card</div>
+                    </div>
+                    ${qrCodeImg ? `<div style="width:34px;height:34px;background:#fff;border-radius:3px;padding:2px;"><img src="${qrCodeImg}" style="width:100%;height:100%;"></div>` : ''}
+                </div>
+                <div style="display:flex;padding:6px 10px;gap:8px;">
+                    <div style="width:72px;text-align:center;flex-shrink:0;">
+                        <div style="width:72px;height:85px;border:2px solid #e5e7eb;border-radius:4px;overflow:hidden;background:#f3f4f6;">
+                            <img src="${photo}" style="width:100%;height:100%;object-fit:cover;">
+                        </div>
+                        <div style="font-size:7px;line-height:1.4;padding:3px 0 1px 0;color:#9ca3af;font-weight:bold;text-transform:uppercase;margin-top:3px;overflow:visible;">Blood Group</div>
+                        <div style="font-size:13px;line-height:1.4;padding:2px 0 4px 0;font-weight:900;color:#dc2626;overflow:visible;">${blood}</div>
+                    </div>
+                    <div style="flex:1;min-width:0;">
+                        <div style="margin-bottom:4px;">
+                            <div style="font-size:7px;line-height:1.4;padding:2px 0 1px 0;font-weight:bold;color:#6b7280;text-transform:uppercase;overflow:visible;">Full Name</div>
+                            <div style="font-size:11px;line-height:1.4;padding:2px 0 4px 0;font-weight:bold;color:#1f2937;white-space:nowrap;overflow:visible;">${studentName}</div>
+                        </div>
+                        <div style="margin-bottom:4px;">
+                            <div style="font-size:7px;line-height:1.4;padding:2px 0 1px 0;font-weight:bold;color:#6b7280;text-transform:uppercase;overflow:visible;">ID Number</div>
+                            <div style="font-size:10px;line-height:1.4;padding:2px 0 3px 0;font-weight:600;color:#1f2937;overflow:visible;">${idNum}</div>
+                        </div>
+                        <div style="display:flex;gap:6px;margin-bottom:4px;">
+                            <div style="flex:1;min-width:0;">
+                                <div style="font-size:7px;line-height:1.4;padding:2px 0 1px 0;font-weight:bold;color:#6b7280;text-transform:uppercase;overflow:visible;">${cfg.field1.label}</div>
+                                <div style="font-size:9px;line-height:1.4;padding:2px 0 3px 0;font-weight:600;color:#1f2937;white-space:nowrap;overflow:visible;">${f1}</div>
+                            </div>
+                            <div style="flex:1;min-width:0;">
+                                <div style="font-size:7px;line-height:1.4;padding:2px 0 1px 0;font-weight:bold;color:#6b7280;text-transform:uppercase;overflow:visible;">${cfg.field2.label}</div>
+                                <div style="font-size:9px;line-height:1.4;padding:2px 0 3px 0;font-weight:600;color:#1f2937;white-space:nowrap;overflow:visible;">${f2}</div>
+                            </div>
+                        </div>
+                        <div style="margin-bottom:4px;">
+                            <div style="font-size:7px;line-height:1.4;padding:2px 0 1px 0;font-weight:bold;color:#6b7280;text-transform:uppercase;overflow:visible;">${cfg.field3.label}</div>
+                            <div style="font-size:9px;line-height:1.4;padding:2px 0 3px 0;font-weight:600;color:#1f2937;overflow:visible;">${f3}</div>
+                        </div>
+                        <div style="padding-top:3px;border-top:1px dashed #d1d5db;">
+                            ${barcodeDataUrl ? `<img src="${barcodeDataUrl}" style="width:100%;height:18px;object-fit:contain;">` : `<div style="font-size:8px;line-height:1.4;color:#6b7280;letter-spacing:2px;text-align:center;overflow:visible;">${cleanId}</div>`}
+                        </div>
+                    </div>
+                </div>
+            </div>`;
+        }
+
+        function createBackCardHTML(data = null) {
+            const instName = data?.instName || document.getElementById('inst-name').value || 'Institution Name';
+            const idNum = data?.roll || document.getElementById('id-number').value || '2024-001';
+            const guardian = data?.guardian || document.getElementById('guardian').value || 'Parent Name';
+            const emergency = data?.emergency || document.getElementById('emergency').value || '+1 234 567 890';
+            const address = data?.address || document.getElementById('address').value || '123 Education Street, City';
+            const cleanId = idNum.replace(/[^a-zA-Z0-9]/g, '').toUpperCase() || 'ID2024001';
+            const barcodeDataUrl = generateBarcodeDataUrl(cleanId);
+            const theme = data?.theme || currentTheme;
+
+            return `<div style="width:400px;height:252px;background:linear-gradient(135deg,#f8fafc,#e2e8f0);font-family:Arial,sans-serif;border-radius:12px;overflow:hidden;box-sizing:border-box;position:relative;">
+                <div style="height:26px;background:${theme.c1};"></div>
+                <div style="padding:8px 12px;">
+                    <div style="margin-bottom:6px;">
+                        <div style="font-weight:bold;color:#374151;text-transform:uppercase;font-size:9px;line-height:1.4;padding:2px 0 3px 0;margin-bottom:2px;overflow:visible;">Terms & Conditions</div>
+                        <div style="color:#4b5563;font-size:8px;line-height:1.4;">
+                            <div style="padding:2px 0 3px 0;overflow:visible;">1. This card is non-transferable</div>
+                            <div style="padding:2px 0 3px 0;overflow:visible;">2. Report loss immediately to admin office</div>
+                            <div style="padding:2px 0 3px 0;overflow:visible;">3. Card must be worn visibly on campus</div>
+                            <div style="padding:2px 0 3px 0;overflow:visible;">4. Misuse will result in disciplinary action</div>
+                        </div>
+                    </div>
+                    <div style="background:#fff;border-radius:4px;padding:6px 8px;border:1px solid #e5e7eb;margin-bottom:6px;">
+                        <div style="font-weight:bold;color:#374151;text-transform:uppercase;font-size:8px;line-height:1.4;padding:2px 0 3px 0;margin-bottom:2px;overflow:visible;">Emergency Contact</div>
+                        <div style="display:flex;gap:12px;font-size:8px;line-height:1.4;">
+                            <div style="padding:2px 0 3px 0;overflow:visible;"><span style="color:#9ca3af;">Guardian:</span> <span style="font-weight:600;color:#374151;">${guardian}</span></div>
+                            <div style="padding:2px 0 3px 0;overflow:visible;"><span style="color:#9ca3af;">Phone:</span> <span style="font-weight:600;color:#374151;">${emergency}</span></div>
+                        </div>
+                    </div>
+                    <div style="background:#fef2f2;border-radius:4px;padding:6px 8px;border:1px solid #fecaca;margin-bottom:6px;">
+                        <div style="font-weight:bold;color:#b91c1c;text-transform:uppercase;font-size:8px;line-height:1.4;padding:2px 0 3px 0;margin-bottom:2px;overflow:visible;">If Found, Please Return To:</div>
+                        <div style="font-weight:600;color:#1f2937;font-size:8px;line-height:1.4;padding:2px 0 3px 0;overflow:visible;">${instName}</div>
+                        <div style="color:#4b5563;font-size:8px;line-height:1.4;padding:2px 0 3px 0;overflow:visible;">${address}</div>
+                    </div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;">
+                        <div style="font-size:7px;color:#9ca3af;line-height:1.4;">
+                            <div style="padding:2px 0 3px 0;overflow:visible;">Valid for academic session only</div>
+                            <div style="padding:2px 0 3px 0;overflow:visible;">www.institution.edu</div>
+                        </div>
+                        ${barcodeDataUrl ? `<img src="${barcodeDataUrl}" style="height:22px;width:85px;object-fit:contain;">` : `<div style="font-size:8px;line-height:1.4;color:#6b7280;letter-spacing:1px;overflow:visible;">${cleanId}</div>`}
+                    </div>
+                </div>
+            </div>`;
+        }
+
+        // ==========================================
+        // ROBUST CANVAS CAPTURE - COMPLETELY REWRITTEN
+        // Using on-screen rendering for reliability
+        // ==========================================
+        async function captureCardToCanvas(htmlContent) {
+            return new Promise((resolve, reject) => {
+                // Create overlay to hide capture process
+                const overlay = document.createElement('div');
+                overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(255,255,255,0.01);z-index:99998;pointer-events:none;';
+                
+                // Create wrapper that's visible but covered by overlay
+                const wrapper = document.createElement('div');
+                wrapper.style.cssText = 'position:fixed;top:10px;left:10px;z-index:99999;width:400px;height:252px;background:#fff;box-shadow:none;';
+                
+                // Create inner container with exact card dimensions
+                const container = document.createElement('div');
+                container.style.cssText = 'width:400px;height:252px;background:#fff;overflow:hidden;';
+                container.innerHTML = htmlContent;
+                
+                wrapper.appendChild(container);
+                document.body.appendChild(overlay);
+                document.body.appendChild(wrapper);
+                
+                const cardEl = container.firstElementChild;
+                
+                // Ensure card element has exact dimensions
+                if (cardEl) {
+                    cardEl.style.width = '400px';
+                    cardEl.style.height = '252px';
+                    cardEl.style.overflow = 'hidden';
+                    cardEl.style.position = 'relative';
+                }
+                
+                // Wait for all images to load
+                const waitForImages = () => {
+                    return new Promise((res) => {
+                        const images = container.querySelectorAll('img');
+                        if (images.length === 0) {
+                            res();
+                            return;
+                        }
+                        
+                        let loaded = 0;
+                        const total = images.length;
+                        
+                        const checkDone = () => {
+                            loaded++;
+                            if (loaded >= total) res();
+                        };
+                        
+                        images.forEach(img => {
+                            if (img.complete && img.naturalHeight !== 0) {
+                                checkDone();
+                            } else {
+                                img.onload = checkDone;
+                                img.onerror = checkDone;
+                            }
+                        });
+                        
+                        // Timeout after 3 seconds
+                        setTimeout(res, 3000);
+                    });
+                };
+                
+                const doCapture = async () => {
+                    await waitForImages();
+                    
+                    // Force layout recalculation
+                    wrapper.offsetHeight;
+                    
+                    // Wait for paint
+                    await new Promise(r => setTimeout(r, 150));
+                    
+                    try {
+                        const canvas = await html2canvas(cardEl, {
+                            scale: 3,
+                            useCORS: true,
+                            allowTaint: true,
+                            backgroundColor: '#ffffff',
+                            width: 400,
+                            height: 252,
+                            windowWidth: 500,
+                            windowHeight: 400,
+                            x: 0,
+                            y: 0,
+                            scrollX: 0,
+                            scrollY: 0,
+                            logging: false,
+                            onclone: function(clonedDoc, clonedEl) {
+                                clonedEl.style.width = '400px';
+                                clonedEl.style.height = '252px';
+                                clonedEl.style.overflow = 'hidden';
+                                clonedEl.style.transform = 'none';
+                                clonedEl.style.position = 'relative';
+                            }
+                        });
+                        
+                        // Cleanup
+                        document.body.removeChild(overlay);
+                        document.body.removeChild(wrapper);
+                        resolve(canvas);
+                    } catch (err) {
+                        document.body.removeChild(overlay);
+                        document.body.removeChild(wrapper);
+                        reject(err);
+                    }
+                };
+                
+                // Start capture process
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(() => {
+                        doCapture();
+                    });
+                });
+            });
+        }
+
+        // ==========================================
+        // DOWNLOAD FUNCTIONS
+        // ==========================================
+        async function downloadFrontPNG() {
+            const btn = document.getElementById('btn-front-png');
+            const originalHTML = btn.innerHTML;
+            try {
+                btn.innerHTML = '⏳ Processing...';
+                btn.disabled = true;
+                
+                const canvas = await captureCardToCanvas(createFrontCardHTML());
+                const link = document.createElement('a');
+                link.download = `ID_Card_Front_${(document.getElementById('student-name').value || 'Student').replace(/\s+/g, '_')}.png`;
+                link.href = canvas.toDataURL('image/png', 1.0);
+                link.click();
+                
+                showStatus('✅ Front side downloaded!', false);
+            } catch (error) {
+                console.error('Download error:', error);
+                showStatus('❌ Download failed: ' + error.message, true);
+            } finally {
+                btn.innerHTML = originalHTML;
+                btn.disabled = false;
+            }
+        }
+
+        async function downloadBackPNG() {
+            const btn = document.getElementById('btn-back-png');
+            const originalHTML = btn.innerHTML;
+            try {
+                btn.innerHTML = '⏳ Processing...';
+                btn.disabled = true;
+                
+                const canvas = await captureCardToCanvas(createBackCardHTML());
+                const link = document.createElement('a');
+                link.download = `ID_Card_Back_${(document.getElementById('student-name').value || 'Student').replace(/\s+/g, '_')}.png`;
+                link.href = canvas.toDataURL('image/png', 1.0);
+                link.click();
+                
+                showStatus('✅ Back side downloaded!', false);
+            } catch (error) {
+                console.error('Download error:', error);
+                showStatus('❌ Download failed: ' + error.message, true);
+            } finally {
+                btn.innerHTML = originalHTML;
+                btn.disabled = false;
+            }
+        }
+
+        async function downloadBothPNG() {
+            const btn = document.getElementById('btn-both');
+            const originalHTML = btn.innerHTML;
+            try {
+                btn.innerHTML = '⏳ Processing...';
+                btn.disabled = true;
+                const name = (document.getElementById('student-name').value || 'Student').replace(/\s+/g, '_');
+                
+                const frontCanvas = await captureCardToCanvas(createFrontCardHTML());
+                const frontLink = document.createElement('a');
+                frontLink.download = `ID_Card_Front_${name}.png`;
+                frontLink.href = frontCanvas.toDataURL('image/png', 1.0);
+                frontLink.click();
+                
+                await new Promise(r => setTimeout(r, 500));
+                
+                const backCanvas = await captureCardToCanvas(createBackCardHTML());
+                const backLink = document.createElement('a');
+                backLink.download = `ID_Card_Back_${name}.png`;
+                backLink.href = backCanvas.toDataURL('image/png', 1.0);
+                backLink.click();
+                
+                showStatus('✅ Both sides downloaded!', false);
+            } catch (error) {
+                console.error('Download error:', error);
+                showStatus('❌ Download failed: ' + error.message, true);
+            } finally {
+                btn.innerHTML = originalHTML;
+                btn.disabled = false;
+            }
+        }
+
+        async function downloadPDF() {
+            const btn = document.getElementById('btn-pdf');
+            const originalHTML = btn.innerHTML;
+            try {
+                btn.innerHTML = '⏳ Creating PDF...';
+                btn.disabled = true;
+                
+                const frontCanvas = await captureCardToCanvas(createFrontCardHTML());
+                const backCanvas = await captureCardToCanvas(createBackCardHTML());
+                
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+                
+                const pageWidth = 210;
+                const cardWidth = 85.6;
+                const cardHeight = 54;
+                const xPos = (pageWidth - cardWidth) / 2;
+                
+                pdf.setFontSize(12);
+                pdf.setTextColor(100);
+                pdf.text('FRONT SIDE', pageWidth / 2, 25, { align: 'center' });
+                pdf.addImage(frontCanvas.toDataURL('image/png'), 'PNG', xPos, 30, cardWidth, cardHeight);
+                
+                pdf.text('BACK SIDE', pageWidth / 2, 100, { align: 'center' });
+                pdf.addImage(backCanvas.toDataURL('image/png'), 'PNG', xPos, 105, cardWidth, cardHeight);
+                
+                pdf.setFontSize(8);
+                pdf.text('CR80 Standard: 85.6mm × 54mm', pageWidth / 2, 175, { align: 'center' });
+                
+                pdf.save(`ID_Card_${(document.getElementById('student-name').value || 'Student').replace(/\s+/g, '_')}.pdf`);
+                showStatus('✅ PDF downloaded!', false);
+            } catch (error) {
+                console.error('PDF error:', error);
+                showStatus('❌ PDF failed: ' + error.message, true);
+            } finally {
+                btn.innerHTML = originalHTML;
+                btn.disabled = false;
+            }
+        }
+
+        // ==========================================
+        // BULK FUNCTIONS
+        // ==========================================
+        function downloadSampleCSV() {
+            const csvContent = `name,roll,department,class\nAli Raza,CS-101,Computer Science,BSCS\nAhmed Khan,CS-102,Computer Science,BSCS\nSara Ahmed,EE-201,Electrical Engineering,BSEE`;
+            const blob = new Blob([csvContent], { type: 'text/csv' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'sample_students.csv';
+            link.click();
+        }
+
+        function showBulkStatus(msg, isError = false) {
+            const status = document.getElementById('bulk-status');
+            status.textContent = msg;
+            status.className = `text-center text-sm font-medium py-3 rounded-lg ${isError ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`;
+            status.classList.remove('hidden');
+            setTimeout(() => status.classList.add('hidden'), 5000);
+        }
+
+        function parseCSV(file) {
+            return new Promise((resolve, reject) => {
+                Papa.parse(file, { header: true, skipEmptyLines: true, complete: r => resolve(r.data), error: reject });
+            });
+        }
+
+        function readFileAsDataURL(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => resolve(e.target.result);
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function updateDataPreview() {
+            const previewSection = document.getElementById('data-preview');
+            const tbody = document.getElementById('data-preview-body');
+            if (bulkStudents.length === 0) { previewSection.classList.add('hidden'); return; }
+            previewSection.classList.remove('hidden');
+            tbody.innerHTML = '';
+            bulkStudents.slice(0, 10).forEach((student, index) => {
+                const roll = student.roll?.trim() || '';
+                const hasPhoto = bulkPhotos[roll] ? true : false;
+                const row = document.createElement('tr');
+                row.className = 'border-b border-gray-100';
+                row.innerHTML = `<td class="px-3 py-2 text-gray-500">${index + 1}</td><td class="px-3 py-2 font-medium">${student.name || '-'}</td><td class="px-3 py-2">${roll || '-'}</td><td class="px-3 py-2">${student.department || '-'}</td><td class="px-3 py-2">${hasPhoto ? '<span class="text-green-600 text-xs">✓ Found</span>' : '<span class="text-yellow-600 text-xs">⚠ Missing</span>'}</td>`;
+                tbody.appendChild(row);
+            });
+        }
+
+        async function generateBulkZIP() {
+            if (bulkStudents.length === 0) { showBulkStatus('❌ Please upload a CSV file first!', true); return; }
+            const btn = document.getElementById('btn-bulk-zip');
+            const originalHTML = btn.innerHTML;
+            const progressSection = document.getElementById('bulk-progress');
+            const progressFill = document.getElementById('progress-fill');
+            const progressText = document.getElementById('progress-text');
+            const progressStatus = document.getElementById('progress-status');
+            try {
+                btn.innerHTML = '⏳ Processing...';
+                btn.disabled = true;
+                progressSection.classList.remove('hidden');
+                const zip = new JSZip();
+                const instName = document.getElementById('bulk-inst-name').value || 'Institution';
+                const instType = document.getElementById('bulk-inst-type').value || 'university';
+                const yearBatch = document.getElementById('bulk-year').value || '2024-2028';
+                const address = document.getElementById('bulk-address').value || '123 Education Street';
+                const logo = bulkLogoDataUrl || defaultLogo;
+                
+                for (let i = 0; i < bulkStudents.length; i++) {
+                    const student = bulkStudents[i];
+                    const roll = student.roll?.trim() || `ID${i+1}`;
+                    const name = student.name?.trim() || 'Unknown';
+                    const progress = Math.round(((i + 1) / bulkStudents.length) * 100);
+                    progressFill.style.width = `${progress}%`;
+                    progressText.textContent = `${i + 1} / ${bulkStudents.length}`;
+                    progressStatus.textContent = `Generating: ${name}`;
+                    
+                    const data = { instName, name, roll, field1: student.class || configs[instType].field1.placeholder, field2: student.department || configs[instType].field2.placeholder, field3: yearBatch, blood: student.blood || 'O+', guardian: student.guardian || 'Guardian', emergency: student.phone || '+1 234 567 890', address, photo: bulkPhotos[roll] || defaultPhoto, logo, theme: currentTheme, background: currentBackground, type: instType };
+                    
+                    const frontCanvas = await captureCardToCanvas(createFrontCardHTML(data));
+                    const frontBlob = await new Promise(resolve => frontCanvas.toBlob(resolve, 'image/png'));
+                    zip.file(`${roll}_front.png`, frontBlob);
+                    
+                    const backCanvas = await captureCardToCanvas(createBackCardHTML(data));
+                    const backBlob = await new Promise(resolve => backCanvas.toBlob(resolve, 'image/png'));
+                    zip.file(`${roll}_back.png`, backBlob);
+                    
+                    await new Promise(r => setTimeout(r, 100));
+                }
+                
+                const zipBlob = await zip.generateAsync({ type: 'blob' });
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(zipBlob);
+                link.download = `ID_Cards_${instName.replace(/\s+/g, '_')}.zip`;
+                link.click();
+                showBulkStatus(`✅ Successfully generated ${bulkStudents.length} ID cards!`, false);
+            } catch (error) {
+                showBulkStatus('❌ Error: ' + error.message, true);
+            } finally {
+                btn.innerHTML = originalHTML;
+                btn.disabled = false;
+                progressSection.classList.add('hidden');
+            }
+        }
+
+        async function generateBulkPDF() {
+            if (bulkStudents.length === 0) { showBulkStatus('❌ Please upload a CSV file first!', true); return; }
+            const btn = document.getElementById('btn-bulk-pdf');
+            const originalHTML = btn.innerHTML;
+            const progressSection = document.getElementById('bulk-progress');
+            const progressFill = document.getElementById('progress-fill');
+            const progressText = document.getElementById('progress-text');
+            const progressStatus = document.getElementById('progress-status');
+            try {
+                btn.innerHTML = '⏳ Processing...';
+                btn.disabled = true;
+                progressSection.classList.remove('hidden');
+                
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+                const instName = document.getElementById('bulk-inst-name').value || 'Institution';
+                const instType = document.getElementById('bulk-inst-type').value || 'university';
+                const yearBatch = document.getElementById('bulk-year').value || '2024-2028';
+                const address = document.getElementById('bulk-address').value || '123 Education Street';
+                const logo = bulkLogoDataUrl || defaultLogo;
+                const pageWidth = 210;
+                const cardWidth = 85.6;
+                const cardHeight = 54;
+                const xPos = (pageWidth - cardWidth) / 2;
+                
+                for (let i = 0; i < bulkStudents.length; i++) {
+                    const student = bulkStudents[i];
+                    const roll = student.roll?.trim() || `ID${i+1}`;
+                    const name = student.name?.trim() || 'Unknown';
+                    const progress = Math.round(((i + 1) / bulkStudents.length) * 100);
+                    progressFill.style.width = `${progress}%`;
+                    progressText.textContent = `${i + 1} / ${bulkStudents.length}`;
+                    progressStatus.textContent = `Generating: ${name}`;
+                    
+                    const data = { instName, name, roll, field1: student.class || configs[instType].field1.placeholder, field2: student.department || configs[instType].field2.placeholder, field3: yearBatch, blood: student.blood || 'O+', guardian: student.guardian || 'Guardian', emergency: student.phone || '+1 234 567 890', address, photo: bulkPhotos[roll] || defaultPhoto, logo, theme: currentTheme, background: currentBackground, type: instType };
+                    
+                    if (i > 0) pdf.addPage();
+                    
+                    const frontCanvas = await captureCardToCanvas(createFrontCardHTML(data));
+                    const backCanvas = await captureCardToCanvas(createBackCardHTML(data));
+                    
+                    pdf.setFontSize(10);
+                    pdf.setTextColor(100);
+                    pdf.text(`${name} (${roll})`, pageWidth / 2, 15, { align: 'center' });
+                    pdf.setFontSize(8);
+                    pdf.text('FRONT', pageWidth / 2, 25, { align: 'center' });
+                    pdf.addImage(frontCanvas.toDataURL('image/png'), 'PNG', xPos, 28, cardWidth, cardHeight);
+                    pdf.text('BACK', pageWidth / 2, 95, { align: 'center' });
+                    pdf.addImage(backCanvas.toDataURL('image/png'), 'PNG', xPos, 98, cardWidth, cardHeight);
+                    
+                    await new Promise(r => setTimeout(r, 100));
+                }
+                
+                pdf.save(`ID_Cards_${instName.replace(/\s+/g, '_')}.pdf`);
+                showBulkStatus(`✅ Successfully generated PDF with ${bulkStudents.length} ID cards!`, false);
+            } catch (error) {
+                showBulkStatus('❌ Error: ' + error.message, true);
+            } finally {
+                btn.innerHTML = originalHTML;
+                btn.disabled = false;
+                progressSection.classList.add('hidden');
+            }
+        }
+
+        // ==========================================
+        // EVENT LISTENERS
+        // ==========================================
+        document.addEventListener('DOMContentLoaded', function() {
+            setType('school');
+            updatePreview();
+            
+            document.getElementById('photo-upload').addEventListener('change', function(e) {
+                const file = e.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = function(evt) { photoDataUrl = evt.target.result; document.getElementById('preview-photo').src = photoDataUrl; };
+                    reader.readAsDataURL(file);
+                }
+            });
+            
+            document.getElementById('logo-upload').addEventListener('change', function(e) {
+                const file = e.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = function(evt) { logoDataUrl = evt.target.result; document.getElementById('preview-logo').src = logoDataUrl; };
+                    reader.readAsDataURL(file);
+                }
+            });
+
+            document.getElementById('csv-upload').addEventListener('change', async function(e) {
+                const file = e.target.files[0];
+                if (!file) return;
+                try {
+                    bulkStudents = await parseCSV(file);
+                    document.getElementById('csv-info').classList.remove('hidden');
+                    document.getElementById('csv-filename').textContent = file.name;
+                    document.getElementById('csv-count').textContent = `${bulkStudents.length} students`;
+                    updateDataPreview();
+                    showBulkStatus(`✅ Loaded ${bulkStudents.length} students from CSV`, false);
+                } catch (error) { showBulkStatus('❌ Error parsing CSV file', true); }
+            });
+
+            document.getElementById('photos-upload').addEventListener('change', async function(e) {
+                const files = e.target.files;
+                if (!files.length) return;
+                bulkPhotos = {};
+                const photosList = document.getElementById('photos-list');
+                photosList.innerHTML = '';
+                for (const file of files) {
+                    const filename = file.name.split('.').slice(0, -1).join('.').trim();
+                    const dataUrl = await readFileAsDataURL(file);
+                    bulkPhotos[filename] = dataUrl;
+                    const div = document.createElement('div');
+                    div.className = 'file-item flex items-center gap-2';
+                    div.innerHTML = `<span class="text-green-600">✓</span> ${file.name}`;
+                    photosList.appendChild(div);
+                }
+                document.getElementById('photos-info').classList.remove('hidden');
+                document.getElementById('photos-count').textContent = `${files.length} photos`;
+                updateDataPreview();
+                showBulkStatus(`✅ Loaded ${files.length} photos`, false);
+            });
+
+            document.getElementById('bulk-logo-upload').addEventListener('change', function(e) {
+                const file = e.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = function(evt) { bulkLogoDataUrl = evt.target.result; };
+                    reader.readAsDataURL(file);
+                }
+            });
+
+            // Drag and drop
+            ['csv-drop-zone', 'photos-drop-zone'].forEach(id => {
+                const zone = document.getElementById(id);
+                zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('dragover'); });
+                zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+                zone.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    zone.classList.remove('dragover');
+                    const inputId = id === 'csv-drop-zone' ? 'csv-upload' : 'photos-upload';
+                    const input = document.getElementById(inputId);
+                    const dt = new DataTransfer();
+                    for (const file of e.dataTransfer.files) dt.items.add(file);
+                    input.files = dt.files;
+                    input.dispatchEvent(new Event('change'));
+                });
+            });
+        });
+    </script>
+</body>
+</html>
